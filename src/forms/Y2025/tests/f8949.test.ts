@@ -103,6 +103,51 @@ describe('F8949 (2025)', () => {
       expect(f8949Digital.part2BoxL()).toBe(true)
       expect(f8949Digital.part2BoxF()).toBe(false)
     })
+
+    it('covered 1099-B detail checks Box A and Box D', () => {
+      const infoWithCovered1099B: Information = {
+        ...testInfo,
+        f1099s: [
+          {
+            payer: 'Broker',
+            type: Income1099Type.B,
+            form: {
+              shortTermProceeds: 35,
+              shortTermCostBasis: 37,
+              longTermProceeds: 104,
+              longTermCostBasis: 98,
+              transactions: [
+                {
+                  description: 'Short covered lot',
+                  dateAcquired: `${CURRENT_YEAR - 1}-12-01`,
+                  dateSold: `${CURRENT_YEAR}-04-01`,
+                  proceeds: 35,
+                  costBasis: 37,
+                  holdingPeriod: 'short',
+                  basisReportedToIrs: true
+                },
+                {
+                  description: 'Long covered lot',
+                  dateAcquired: `${CURRENT_YEAR - 2}-01-01`,
+                  dateSold: `${CURRENT_YEAR}-04-01`,
+                  proceeds: 104,
+                  costBasis: 98,
+                  holdingPeriod: 'long',
+                  basisReportedToIrs: true
+                }
+              ]
+            },
+            personRole: PersonRole.PRIMARY
+          }
+        ]
+      }
+      const f8949Covered = makeF1040([], infoWithCovered1099B).f8949Covered
+      expect(f8949Covered.isNeeded()).toBe(true)
+      expect(f8949Covered.part1BoxA()).toBe(true)
+      expect(f8949Covered.part1BoxC()).toBe(false)
+      expect(f8949Covered.part2BoxD()).toBe(true)
+      expect(f8949Covered.part2BoxF()).toBe(false)
+    })
   })
 
   describe('PDF field structure', () => {
@@ -217,6 +262,54 @@ describe('F8949 (2025)', () => {
       const f1040 = makeF1040([], infoWithBoth)
       expect(f1040.scheduleD.l1ad()).toBe(5000) // 2000 + 3000
       expect(f1040.scheduleD.l8ad()).toBe(10000) // 4000 + 6000
+    })
+
+    it('covered 1099-B transaction detail flows through Form 8949 line 1b/8b instead of Schedule D line 1a/8a', () => {
+      const infoWithCovered1099B: Information = {
+        ...testInfo,
+        f1099s: [
+          {
+            payer: 'Broker',
+            type: Income1099Type.B,
+            form: {
+              shortTermProceeds: 35,
+              shortTermCostBasis: 37,
+              longTermProceeds: 104,
+              longTermCostBasis: 98,
+              transactions: [
+                {
+                  description: 'Short covered lot',
+                  dateAcquired: `${CURRENT_YEAR - 1}-12-01`,
+                  dateSold: `${CURRENT_YEAR}-04-01`,
+                  proceeds: 35,
+                  costBasis: 37,
+                  holdingPeriod: 'short',
+                  basisReportedToIrs: true
+                },
+                {
+                  description: 'Long covered lot',
+                  dateAcquired: `${CURRENT_YEAR - 2}-01-01`,
+                  dateSold: `${CURRENT_YEAR}-04-01`,
+                  proceeds: 104,
+                  costBasis: 98,
+                  holdingPeriod: 'long',
+                  basisReportedToIrs: true
+                }
+              ]
+            },
+            personRole: PersonRole.PRIMARY
+          }
+        ]
+      }
+      const f1040 = makeF1040([], infoWithCovered1099B)
+      expect(f1040.scheduleD.l1ad()).toBe(0)
+      expect(f1040.scheduleD.l1bd()).toBe(35)
+      expect(f1040.scheduleD.l1be()).toBe(37)
+      expect(f1040.scheduleD.l1bh()).toBe(-2)
+      expect(f1040.scheduleD.l8ad()).toBe(0)
+      expect(f1040.scheduleD.l8bd()).toBe(104)
+      expect(f1040.scheduleD.l8be()).toBe(98)
+      expect(f1040.scheduleD.l8bh()).toBe(6)
     })
   })
 })

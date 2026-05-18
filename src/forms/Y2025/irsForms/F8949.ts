@@ -1,5 +1,5 @@
 import { FormTag } from 'ustaxes/core/irsForms/Form'
-import { Asset, isSold, SoldAsset } from 'ustaxes/core/data'
+import { Asset, F1099BTransaction, isSold, SoldAsset } from 'ustaxes/core/data'
 import F1040Attachment from './F1040Attachment'
 import F1040 from './F1040'
 import { CURRENT_YEAR } from '../data/federal'
@@ -42,20 +42,68 @@ const emptyLine: EmptyLine = [
 const showDate = (date: Date): string =>
   `${date.getMonth() + 1}/${date.getDate()}/${date.getFullYear()}`
 
-const toLine = (position: SoldAsset<Date>): Line => {
+const showDateString = (date: string): string => {
+  const isoDate = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+  if (isoDate !== null) {
+    return `${Number(isoDate[2])}/${Number(isoDate[3])}/${isoDate[1]}`
+  }
+  return date
+}
+
+type ReportableSale = {
+  description: string
+  dateAcquired: string
+  dateSold: string
+  proceeds: number
+  cost: number
+  adjustmentCode?: string
+  adjustmentAmount?: number
+}
+
+const assetToSale = (position: SoldAsset<Date>): ReportableSale => {
   const proceeds =
     position.closePrice * position.quantity - (position.closeFee ?? 0)
   const cost = position.openPrice * position.quantity + position.openFee
-  const adj = position.adjustmentAmount ?? 0
-  return [
-    position.name,
-    showDate(position.openDate),
-    showDate(position.closeDate),
+  return {
+    description: position.name,
+    dateAcquired: showDate(position.openDate),
+    dateSold: showDate(position.closeDate),
     proceeds,
     cost,
-    position.adjustmentCode,
-    position.adjustmentAmount,
-    proceeds - cost + adj
+    adjustmentCode: position.adjustmentCode,
+    adjustmentAmount: position.adjustmentAmount
+  }
+}
+
+const brokerToSale = (transaction: F1099BTransaction): ReportableSale => ({
+  description: transaction.description,
+  dateAcquired: showDateString(transaction.dateAcquired),
+  dateSold: showDateString(transaction.dateSold),
+  proceeds: transaction.proceeds,
+  cost: transaction.costBasis,
+  adjustmentCode:
+    transaction.adjustmentCode !== undefined &&
+    transaction.adjustmentCode !== ''
+      ? transaction.adjustmentCode
+      : undefined,
+  adjustmentAmount:
+    transaction.adjustmentAmount !== undefined &&
+    transaction.adjustmentAmount !== 0
+      ? transaction.adjustmentAmount
+      : undefined
+})
+
+const toLine = (sale: ReportableSale): Line => {
+  const adj = sale.adjustmentAmount ?? 0
+  return [
+    sale.description,
+    sale.dateAcquired,
+    sale.dateSold,
+    sale.proceeds,
+    sale.cost,
+    sale.adjustmentCode,
+    sale.adjustmentAmount,
+    sale.proceeds - sale.cost + adj
   ]
 }
 
@@ -69,12 +117,14 @@ const padUntil = <A, B>(xs: A[], v: B, n: number): (A | B)[] => {
   return [...xs, ...Array.from(Array(n - xs.length)).map(() => v)]
 }
 
+// 'covered-1099b' maps to Box A (short-term) / Box D (long-term):
+//   transactions reported on Form 1099-B with basis reported to the IRS
 // 'non-digital' maps to Box C (short-term) / Box F (long-term):
 //   transactions NOT reported on Form 1099-B or 1099-DA, excluding digital assets
 // 'digital' maps to Box I (short-term) / Box L (long-term):
 //   digital asset transactions NOT reported on Form 1099-DA or 1099-B
 // Each F8949 instance handles one group; F1040 holds separate instances for each.
-export type F8949AssetGroup = 'non-digital' | 'digital'
+export type F8949AssetGroup = 'covered-1099b' | 'non-digital' | 'digital'
 
 export default class F8949 extends F1040Attachment {
   tag: FormTag = 'f8949'
@@ -106,8 +156,8 @@ export default class F8949 extends F1040Attachment {
     return []
   }
 
-  // Boxes A/B are for 1099-B with/without basis (not implemented here)
-  part1BoxA = (): boolean => false
+  // Box A: 1099-B short-term transactions with basis reported to the IRS
+  part1BoxA = (): boolean => this.group === 'covered-1099b'
   part1BoxB = (): boolean => false
   // Box C: non-digital unreported transactions
   part1BoxC = (): boolean => this.group === 'non-digital'
@@ -118,8 +168,8 @@ export default class F8949 extends F1040Attachment {
   // Box I: digital asset unreported transactions
   part1BoxI = (): boolean => this.group === 'digital'
 
-  // Boxes D/E are for 1099-B with/without basis (not implemented here)
-  part2BoxD = (): boolean => false
+  // Box D: 1099-B long-term transactions with basis reported to the IRS
+  part2BoxD = (): boolean => this.group === 'covered-1099b'
   part2BoxE = (): boolean => false
   // Box F: non-digital unreported transactions
   part2BoxF = (): boolean => this.group === 'non-digital'
@@ -135,25 +185,63 @@ export default class F8949 extends F1040Attachment {
    * The 2025 form separates digital assets (positionType === 'Digital Asset')
    * onto Box I/L, while all other asset types (Securities, Real Estate) use Box C/F.
    */
-  thisYearSales = (): SoldAsset<Date>[] =>
-    this.f1040.assets.filter((p) => {
-      if (!isSold(p) || p.closeDate.getFullYear() !== CURRENT_YEAR) {
-        return false
-      }
-      const isDigital = p.positionType === 'Digital Asset'
-      return this.group === 'digital' ? isDigital : !isDigital
-    }) as SoldAsset<Date>[]
+  thisYearSales = (): ReportableSale[] => {
+    if (this.group === 'covered-1099b') {
+      return this.thisYearCovered1099BTransactions().map((transaction) =>
+        brokerToSale(transaction)
+      )
+    }
 
-  thisYearLongTermSales = (): SoldAsset<Date>[] =>
-    this.thisYearSales().filter((p) => this.isLongTerm(p))
+    return this.f1040.assets
+      .filter((p) => {
+        if (!isSold(p) || p.closeDate.getFullYear() !== CURRENT_YEAR) {
+          return false
+        }
+        const isDigital = p.positionType === 'Digital Asset'
+        return this.group === 'digital' ? isDigital : !isDigital
+      })
+      .map((p) => assetToSale(p as SoldAsset<Date>))
+  }
 
-  thisYearShortTermSales = (): SoldAsset<Date>[] =>
-    this.thisYearSales().filter((p) => !this.isLongTerm(p))
+  thisYearCovered1099BTransactions = (): F1099BTransaction[] =>
+    this.f1040
+      .f1099Bs()
+      .flatMap((f1099) => f1099.form.transactions ?? [])
+      .filter(
+        (transaction) =>
+          transaction.basisReportedToIrs &&
+          new Date(`${transaction.dateSold}T00:00:00`).getFullYear() ===
+            CURRENT_YEAR
+      )
+
+  thisYearLongTermSales = (): ReportableSale[] => {
+    if (this.group === 'covered-1099b') {
+      return this.thisYearCovered1099BTransactions()
+        .filter((transaction) => transaction.holdingPeriod === 'long')
+        .map((transaction) => brokerToSale(transaction))
+    }
+    return this.thisYearSales().filter((p) => this.isLongTerm(p))
+  }
+
+  thisYearShortTermSales = (): ReportableSale[] => {
+    if (this.group === 'covered-1099b') {
+      return this.thisYearCovered1099BTransactions()
+        .filter((transaction) => transaction.holdingPeriod === 'short')
+        .map((transaction) => brokerToSale(transaction))
+    }
+    return this.thisYearSales().filter((p) => !this.isLongTerm(p))
+  }
 
   // in milliseconds
   oneDay = 1000 * 60 * 60 * 24
 
-  isLongTerm = (p: Asset<Date>): boolean => {
+  isLongTerm = (p: Asset<Date> | ReportableSale): boolean => {
+    if ('dateAcquired' in p) {
+      const openDate = new Date(`${p.dateAcquired}T00:00:00`)
+      const closeDate = new Date(`${p.dateSold}T00:00:00`)
+      const milliInterval = closeDate.getTime() - openDate.getTime()
+      return milliInterval / this.oneDay > 366
+    }
     if (p.closeDate === undefined || p.closePrice === undefined) return false
     const milliInterval = p.closeDate.getTime() - p.openDate.getTime()
     return milliInterval / this.oneDay > 366
@@ -162,7 +250,7 @@ export default class F8949 extends F1040Attachment {
   /**
    * Take the short term transactions that fit on this copy of the 8949
    */
-  shortTermSales = (): SoldAsset<Date>[] =>
+  shortTermSales = (): ReportableSale[] =>
     this.thisYearShortTermSales().slice(
       this.index * NUM_SHORT_LINES,
       (this.index + 1) * NUM_SHORT_LINES
@@ -171,7 +259,7 @@ export default class F8949 extends F1040Attachment {
   /**
    * Take the long term transactions that fit on this copy of the 8949
    */
-  longTermSales = (): SoldAsset<Date>[] =>
+  longTermSales = (): ReportableSale[] =>
     this.thisYearLongTermSales().slice(
       this.index * NUM_LONG_LINES,
       (this.index + 1) * NUM_LONG_LINES
@@ -191,16 +279,10 @@ export default class F8949 extends F1040Attachment {
     )
 
   shortTermTotalProceeds = (): number =>
-    this.shortTermSales().reduce(
-      (acc, p) => acc + p.closePrice * p.quantity - (p.closeFee ?? 0),
-      0
-    )
+    this.shortTermSales().reduce((acc, p) => acc + p.proceeds, 0)
 
   shortTermTotalCost = (): number =>
-    this.shortTermSales().reduce(
-      (acc, p) => acc + p.openPrice * p.quantity + p.openFee,
-      0
-    )
+    this.shortTermSales().reduce((acc, p) => acc + p.cost, 0)
 
   shortTermTotalGain = (): number =>
     this.shortTermTotalProceeds() -
@@ -216,16 +298,10 @@ export default class F8949 extends F1040Attachment {
   }
 
   longTermTotalProceeds = (): number =>
-    this.longTermSales().reduce(
-      (acc, p) => acc + p.closePrice * p.quantity - (p.closeFee ?? 0),
-      0
-    )
+    this.longTermSales().reduce((acc, p) => acc + p.proceeds, 0)
 
   longTermTotalCost = (): number =>
-    this.longTermSales().reduce(
-      (acc, p) => acc + p.openPrice * p.quantity + p.openFee,
-      0
-    )
+    this.longTermSales().reduce((acc, p) => acc + p.cost, 0)
 
   longTermTotalGain = (): number =>
     this.longTermTotalProceeds() -

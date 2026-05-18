@@ -148,9 +148,15 @@ describe('Contract Tests: PDF Schema vs TypeScript Forms', () => {
         'f8995',
         'f8995a',
         'f1040sr',
+        'f1116',
+        'f1116sb',
+        'f2555',
+        'f4562',
         'f5329',
+        'f8582',
         'f8839',
-        'f8880'
+        'f8880',
+        'f8938'
       ]
 
       const missingSchemas: string[] = []

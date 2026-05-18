@@ -8,6 +8,7 @@ import {
 import { FormTag } from 'ustaxes/core/irsForms/Form'
 import { Field, FillInstructions, text } from 'ustaxes/core/pdfFiller'
 import federalBrackets, { amt } from '../data/federal'
+import F1116 from './F1116'
 
 type Part3 = Partial<{
   l12: number
@@ -111,7 +112,7 @@ export default class F6251 extends F1040Attachment {
   }
 
   l2b = (): number | undefined => {
-    return (this.f1040.schedule1.l1() ?? 0) + this.f1040.schedule1.l8z()
+    return this.f1040.schedule1.l1()
   }
 
   l2c = (): number | undefined =>
@@ -263,8 +264,17 @@ export default class F6251 extends F1040Attachment {
     return l6 * 0.28 - amt.capAdjustment(this.f1040.info.taxPayer.filingStatus)
   }
 
-  l8 = (): number | undefined =>
-    this.f1040.info.amtAdjustments?.foreignTaxCredit
+  amtForeignTaxCredit = (): number | undefined => {
+    const explicitCredit = this.f1040.info.amtAdjustments?.foreignTaxCredit
+    if (explicitCredit !== undefined) return explicitCredit
+
+    const credit = (['general', 'passive'] as const)
+      .map((category) => new F1116(this.f1040, category, 'amt'))
+      .reduce((sum, form) => sum + (form.isNeeded() ? form.credit() : 0), 0)
+    return credit > 0 ? credit : undefined
+  }
+
+  l8 = (): number | undefined => this.amtForeignTaxCredit()
 
   l9 = (additionalAmount = 0): number => {
     const l6 = this.l6(additionalAmount)
@@ -529,36 +539,36 @@ export default class F6251 extends F1040Attachment {
         this.f1040.info.taxPayer.primaryPerson.ssid
       ),
       text('topmostSubform[0].Page1[0].f1_3[0]', this.l1a()),
-      text('topmostSubform[0].Page1[0].f1_4[0]', this.l2a()),
-      text('topmostSubform[0].Page1[0].f1_5[0]', this.l2b()),
-      text('topmostSubform[0].Page1[0].f1_6[0]', this.l2c()),
-      text('topmostSubform[0].Page1[0].f1_7[0]', this.l2d()),
-      text('topmostSubform[0].Page1[0].f1_8[0]', this.l2e()),
-      text('topmostSubform[0].Page1[0].f1_9[0]', this.l2f()),
-      text('topmostSubform[0].Page1[0].f1_10[0]', this.l2g()),
-      text('topmostSubform[0].Page1[0].f1_11[0]', this.l2h()),
-      text('topmostSubform[0].Page1[0].f1_12[0]', this.l2i()),
-      text('topmostSubform[0].Page1[0].f1_13[0]', this.l2j()),
-      text('topmostSubform[0].Page1[0].f1_14[0]', this.l2k()),
-      text('topmostSubform[0].Page1[0].f1_15[0]', this.l2l()),
-      text('topmostSubform[0].Page1[0].f1_16[0]', this.l2m()),
-      text('topmostSubform[0].Page1[0].f1_17[0]', this.l2n()),
-      text('topmostSubform[0].Page1[0].f1_18[0]', this.l2o()),
-      text('topmostSubform[0].Page1[0].f1_19[0]', this.l2p()),
-      text('topmostSubform[0].Page1[0].f1_20[0]', this.l2q()),
-      text('topmostSubform[0].Page1[0].f1_21[0]', this.l2r()),
-      text('topmostSubform[0].Page1[0].f1_22[0]', this.l2s()),
-      text('topmostSubform[0].Page1[0].f1_23[0]', this.l2t()),
-      text('topmostSubform[0].Page1[0].f1_24[0]', this.l3()),
-      text('topmostSubform[0].Page1[0].f1_25[0]', this.l4()),
-      text('topmostSubform[0].Page1[0].f1_26[0]', this.l5()),
-      text('topmostSubform[0].Page1[0].f1_27[0]', this.l6()),
-      text('topmostSubform[0].Page1[0].f1_28[0]', this.l7()),
-      text('topmostSubform[0].Page1[0].f1_29[0]', this.l8()),
-      text('topmostSubform[0].Page1[0].f1_30[0]', this.l9()),
-      text('topmostSubform[0].Page1[0].f1_31[0]', this.l10()),
-      text('topmostSubform[0].Page1[0].f1_32[0]', this.l11()),
-      text('topmostSubform[0].Page1[0].f1_33[0]', this.l1b()),
+      text('topmostSubform[0].Page1[0].f1_4[0]', this.l1b()),
+      text('topmostSubform[0].Page1[0].f1_5[0]', this.l2a()),
+      text('topmostSubform[0].Page1[0].f1_6[0]', this.l2b()),
+      text('topmostSubform[0].Page1[0].f1_7[0]', this.l2c()),
+      text('topmostSubform[0].Page1[0].f1_8[0]', this.l2d()),
+      text('topmostSubform[0].Page1[0].f1_9[0]', this.l2e()),
+      text('topmostSubform[0].Page1[0].f1_10[0]', this.l2f()),
+      text('topmostSubform[0].Page1[0].f1_11[0]', this.l2g()),
+      text('topmostSubform[0].Page1[0].f1_12[0]', this.l2h()),
+      text('topmostSubform[0].Page1[0].f1_13[0]', this.l2i()),
+      text('topmostSubform[0].Page1[0].f1_14[0]', this.l2j()),
+      text('topmostSubform[0].Page1[0].f1_15[0]', this.l2k()),
+      text('topmostSubform[0].Page1[0].f1_16[0]', this.l2l()),
+      text('topmostSubform[0].Page1[0].f1_17[0]', this.l2m()),
+      text('topmostSubform[0].Page1[0].f1_18[0]', this.l2n()),
+      text('topmostSubform[0].Page1[0].f1_19[0]', this.l2o()),
+      text('topmostSubform[0].Page1[0].f1_20[0]', this.l2p()),
+      text('topmostSubform[0].Page1[0].f1_21[0]', this.l2q()),
+      text('topmostSubform[0].Page1[0].f1_22[0]', this.l2r()),
+      text('topmostSubform[0].Page1[0].f1_23[0]', this.l2s()),
+      text('topmostSubform[0].Page1[0].f1_24[0]', this.l2t()),
+      text('topmostSubform[0].Page1[0].f1_25[0]', this.l3()),
+      text('topmostSubform[0].Page1[0].f1_26[0]', this.l4()),
+      text('topmostSubform[0].Page1[0].f1_27[0]', this.l5()),
+      text('topmostSubform[0].Page1[0].f1_28[0]', this.l6()),
+      text('topmostSubform[0].Page1[0].f1_29[0]', this.l7()),
+      text('topmostSubform[0].Page1[0].f1_30[0]', this.l8()),
+      text('topmostSubform[0].Page1[0].f1_31[0]', this.l9()),
+      text('topmostSubform[0].Page1[0].f1_32[0]', this.l10()),
+      text('topmostSubform[0].Page1[0].f1_33[0]', this.l11()),
       text('topmostSubform[0].Page2[0].f2_1[0]', p3.l12),
       text('topmostSubform[0].Page2[0].f2_2[0]', p3.l13),
       text('topmostSubform[0].Page2[0].f2_3[0]', p3.l14),

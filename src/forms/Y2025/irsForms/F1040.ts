@@ -52,6 +52,8 @@ import F8962 from './F8962'
 import F4136 from './F4136'
 import F2439 from './F2439'
 import F2441 from './F2441'
+import F1116 from './F1116'
+import F1116ScheduleB from './F1116ScheduleB'
 import ScheduleC from './ScheduleC'
 import F8949 from './F8949'
 import F6251 from './F6251'
@@ -60,6 +62,8 @@ import F8919 from './F8919'
 import F5329 from './F5329'
 import F8853 from './F8853'
 import F8582 from './F8582'
+import F4562 from './F4562'
+import F8938 from './F8938'
 import { Field, FillInstructions, text, checkbox } from 'ustaxes/core/pdfFiller'
 import F1040Base, { ValidatedInformation } from 'ustaxes/forms/F1040Base'
 import F1040Attachment from './F1040Attachment'
@@ -88,10 +92,15 @@ export default class F1040 extends F1040Base {
   schedule8812: Schedule8812
   f2439?: F2439
   f2441: F2441
+  f1116: F1116
+  f1116Amt: F1116
+  f1116ScheduleB: F1116ScheduleB
+  f1116ScheduleBAmt: F1116ScheduleB
   f2555?: F2555
   f4136?: F4136
   f4137?: F4137
   f4563?: F4563
+  f4562: F4562
   f4797?: F4797
   f4952?: F4952
   f8839?: F8839
@@ -111,6 +120,8 @@ export default class F1040 extends F1040Base {
   f8919: F8919
   f4547: F4547
   f8936?: F8936
+  f8938: F8938
+  f8949Covered: F8949
   f8949: F8949
   f8949Digital: F8949
   _f8949s?: F8949[]
@@ -146,10 +157,16 @@ export default class F1040 extends F1040Base {
     this.schedule8812 = new Schedule8812(this)
 
     this.f2441 = new F2441(this)
+    this.f1116 = new F1116(this)
+    this.f1116Amt = new F1116(this, 'general', 'amt')
+    this.f1116ScheduleB = new F1116ScheduleB(this)
+    this.f1116ScheduleBAmt = new F1116ScheduleB(this, 'general', 'amt')
     this.f5329 = new F5329(this)
     this.f8919 = new F8919(this)
     this.f8962 = new F8962(this)
     this.f6251 = new F6251(this)
+    this.f4562 = new F4562(this)
+    this.f8949Covered = new F8949(this, 'covered-1099b')
     this.f8949 = new F8949(this)
     this.f8949Digital = new F8949(this, 'digital')
     this.f8889 = new F8889(this, this.info.taxPayer.primaryPerson)
@@ -161,7 +178,16 @@ export default class F1040 extends F1040Base {
 
     this.f8959 = new F8959(this)
     this.f8960 = new F8960(this)
+    this.f8582 = new F8582(this)
+    this.f8938 = new F8938(this)
     this.f8880 = new F8880(this)
+
+    if (
+      this.info.foreignEarnedIncome !== undefined ||
+      (this.info.otherIncome?.foreignEarnedIncomeExclusion ?? 0) > 0
+    ) {
+      this.f2555 = new F2555(this)
+    }
 
     if (this.f1099ssas().length > 0) {
       const ssws = new SocialSecurityBenefitsWorksheet(this)
@@ -214,6 +240,8 @@ export default class F1040 extends F1040Base {
   get f8949s(): F8949[] {
     if (this._f8949s === undefined) {
       this._f8949s = [
+        this.f8949Covered,
+        ...this.f8949Covered.copies(),
         this.f8949,
         ...this.f8949.copies(),
         this.f8949Digital,
@@ -241,6 +269,11 @@ export default class F1040 extends F1040Base {
   }
 
   schedules = (): Form[] => {
+    const amtF1116AttachmentsNeeded =
+      this.f6251.isNeeded() &&
+      (this.f6251.amtForeignTaxCredit() ?? 0) > 0 &&
+      Math.round(this.f6251.amtForeignTaxCredit() ?? 0) !==
+        Math.round(this.schedule3.l1() ?? 0)
     const res1: (F1040Attachment | undefined)[] = [
       this.scheduleA,
       this.scheduleB,
@@ -251,19 +284,26 @@ export default class F1040 extends F1040Base {
       this.scheduleEIC,
       this.schedule8812,
       this.f4797,
+      this.f1116,
+      this.f1116ScheduleB,
       this.f4952,
       this.f4972,
       this.f8839,
       this.f5329,
       this.f5695,
       this.f6251,
+      this.f2555,
+      this.f4562,
       this.f8814,
+      this.f8582,
       this.f8880,
       this.f8888,
       this.f8889,
       this.f8889Spouse,
       this.f8910,
       this.f8936,
+      this.f8938,
+      this.f8949Covered,
       this.f8949,
       this.f8949Digital,
       this.f8959,
@@ -275,6 +315,9 @@ export default class F1040 extends F1040Base {
       this.schedule3,
       this.f4547
     ]
+    if (amtF1116AttachmentsNeeded) {
+      res1.push(this.f1116Amt, this.f1116ScheduleBAmt)
+    }
     const res = _.compact(res1)
       .filter((f) => f.isNeeded())
       .flatMap((f) => [f, ...f.copies()])
@@ -317,7 +360,10 @@ export default class F1040 extends F1040Base {
 
   occupation = (r: PersonRole): string | undefined =>
     this.info.w2s.find((w2) => w2.personRole === r && w2.occupation !== '')
-      ?.occupation
+      ?.occupation ??
+    (r === PersonRole.PRIMARY
+      ? this.info.foreignEarnedIncome?.occupation
+      : undefined)
 
   standardDeduction = (): number | undefined => {
     const filingStatus = this.info.taxPayer.filingStatus
@@ -382,7 +428,10 @@ export default class F1040 extends F1040Base {
       .filter((element) => element.form.planType === planType)
       .reduce((res, f1099) => res + f1099.form.taxableAmount, 0)
 
-  l1a = (): number => this.wages()
+  l1a = (): number | undefined => {
+    const wages = this.wages()
+    return wages > 0 ? wages : undefined
+  }
   l1b = (): number | undefined =>
     this.info.otherEarnedIncome?.householdEmployeeWages
   l1c = (): number | undefined => this.info.otherEarnedIncome?.unreportedTips
@@ -392,7 +441,10 @@ export default class F1040 extends F1040Base {
   l1f = (): number | undefined =>
     this.info.otherEarnedIncome?.employerAdoptionBenefits
   l1g = (): number | undefined => this.f8919.l6()
-  l1hType = (): string | undefined => undefined
+  l1hType = (): string | undefined =>
+    (this.info.otherEarnedIncome?.otherEarnedIncome ?? 0) > 0
+      ? 'Foreign wages'
+      : undefined
   l1h = (): number | undefined => this.info.otherEarnedIncome?.otherEarnedIncome
   /** Nontaxable combat pay election (W-2 box 12 code Q) for EIC/ACTC purposes. */
   l1i = (): number | undefined => this.nonTaxableCombatPay()
@@ -801,8 +853,10 @@ export default class F1040 extends F1040Base {
         this.info.taxPayer.primaryPerson.address.postalCode
       ),
       // Spouse and payer main home in US
-      // TODO: capture this?
-      checkbox('topmostSubform[0].Page1[0].c1_5[0]', true),
+      checkbox(
+        'topmostSubform[0].Page1[0].c1_5[0]',
+        this.info.taxPayer.primaryPerson.address.foreignCountry === undefined
+      ),
       // Campaign contribution checkboxes moved to top in Y2025 (3-4)
       checkbox('topmostSubform[0].Page1[0].c1_6[0]', false),
       checkbox('topmostSubform[0].Page1[0].c1_7[0]', false),
@@ -930,31 +984,31 @@ export default class F1040 extends F1040Base {
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent1[0].c1_13[0]',
-        true
+        deps.length > 0
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent2[0].c1_14[0]',
-        (deps[0]?.qualifyingInfo?.numberOfMonths ?? 0) > 6
+        (deps[1]?.qualifyingInfo?.numberOfMonths ?? 0) > 6
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent2[0].c1_15[0]',
-        true
+        deps.length > 1
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent3[0].c1_16[0]',
-        (deps[0]?.qualifyingInfo?.numberOfMonths ?? 0) > 6
+        (deps[2]?.qualifyingInfo?.numberOfMonths ?? 0) > 6
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent3[0].c1_17[0]',
-        true
+        deps.length > 2
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent4[0].c1_18[0]',
-        (deps[0]?.qualifyingInfo?.numberOfMonths ?? 0) > 6
+        (deps[3]?.qualifyingInfo?.numberOfMonths ?? 0) > 6
       ),
       checkbox(
         'topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent4[0].c1_19[0]',
-        true
+        deps.length > 3
       ),
       // Row 6: new OBBB dependent checkboxes (undefined) (70-77)
       // even is student, odd is unhandled disability
@@ -1167,19 +1221,20 @@ export default class F1040 extends F1040Base {
       text('topmostSubform[0].Page2[0].f2_31[0]', this.l35a()),
       text(
         'topmostSubform[0].Page2[0].RoutingNo[0].f2_32[0]',
-        this.info.refund?.routingNumber
+        this.l35a() > 0 ? this.info.refund?.routingNumber : undefined
       ),
       checkbox(
         'topmostSubform[0].Page2[0].c2_16[0]',
-        this.info.refund?.accountType === AccountType.checking
+        this.l35a() > 0 &&
+          this.info.refund?.accountType === AccountType.checking
       ),
       checkbox(
         'topmostSubform[0].Page2[0].c2_16[1]',
-        this.info.refund?.accountType === AccountType.savings
+        this.l35a() > 0 && this.info.refund?.accountType === AccountType.savings
       ),
       text(
         'topmostSubform[0].Page2[0].AccountNo[0].f2_33[0]',
-        this.info.refund?.accountNumber
+        this.l35a() > 0 ? this.info.refund?.accountNumber : undefined
       ),
       // Lines 36-38: applied to next year, amount owed, penalty (178-180)
       text('topmostSubform[0].Page2[0].f2_34[0]', this.l36()),
@@ -1187,7 +1242,7 @@ export default class F1040 extends F1040Base {
       text('topmostSubform[0].Page2[0].f2_36[0]', this.l38()),
       // Third party designee (181-185)
       checkbox('topmostSubform[0].Page2[0].c2_17[0]', false),
-      checkbox('topmostSubform[0].Page2[0].c2_17[1]', false),
+      checkbox('topmostSubform[0].Page2[0].c2_17[1]', true),
       text('topmostSubform[0].Page2[0].f2_37[0]', ''),
       text('topmostSubform[0].Page2[0].f2_38[0]', ''),
       text('topmostSubform[0].Page2[0].f2_39[0]', ''),

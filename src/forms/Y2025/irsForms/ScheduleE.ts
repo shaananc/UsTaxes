@@ -127,7 +127,13 @@ export default class ScheduleE extends F1040Attachment {
     this.f1040.info.otherIncome?.royaltyExpenses
 
   l20 = (): MatrixRow =>
-    fill(_.unzip(this.allExpenses()).map((column) => sumFields(column)))
+    fill(
+      _.zipWith(
+        _.unzip(this.allExpenses()).map((column) => sumFields(column)),
+        this.l19()[1],
+        (expenses, other) => expenses + (other ?? 0)
+      )
+    )
 
   l21 = (): MatrixRow =>
     _.zipWith(
@@ -406,9 +412,9 @@ export default class ScheduleE extends F1040Attachment {
         this.f1040.info.taxPayer.primaryPerson.ssid
       ),
       checkbox('topmostSubform[0].Page1[0].c1_1[0]', false),
-      checkbox('topmostSubform[0].Page1[0].c1_1[1]', false),
+      checkbox('topmostSubform[0].Page1[0].c1_1[1]', true),
       checkbox('topmostSubform[0].Page1[0].c1_2[0]', false),
-      checkbox('topmostSubform[0].Page1[0].c1_2[1]', false),
+      checkbox('topmostSubform[0].Page1[0].c1_2[1]', true),
       // Line 1a - property addresses
       text(
         'topmostSubform[0].Page1[0].Table_Line1a[0].RowA[0].f1_3[0]',

@@ -18,6 +18,7 @@ export default class Schedule1 extends F1040Attachment {
 
   isNeeded = (): boolean =>
     this.f1040.scheduleE.isNeeded() ||
+    this.f1040.f2555 !== undefined ||
     (this.f1040.studentLoanInterestWorksheet !== undefined &&
       this.f1040.studentLoanInterestWorksheet.notMFS() &&
       this.f1040.studentLoanInterestWorksheet.isNotDependent()) ||
@@ -34,7 +35,8 @@ export default class Schedule1 extends F1040Attachment {
     (this.f1040.info.otherIncome?.form2106Expenses ?? 0) > 0 ||
     (this.f1040.info.otherIncome?.prizesAndAwards ?? 0) > 0 ||
     (this.f1040.info.otherIncome?.juryDutyFees ?? 0) > 0 ||
-    (this.f1040.info.otherIncome?.wagePaidWhileIncarcerated ?? 0) > 0
+    (this.f1040.info.otherIncome?.wagePaidWhileIncarcerated ?? 0) > 0 ||
+    (this.f1040.info.otherIncome?.otherIncome ?? 0) > 0
 
   l1 = (): number | undefined =>
     this.f1040.info.otherIncome?.taxableStateLocalRefunds
@@ -57,7 +59,8 @@ export default class Schedule1 extends F1040Attachment {
   l8b = (): number | undefined => this.f1040.info.otherIncome?.gamblingWinnings
   l8c = (): number | undefined =>
     this.f1040.info.otherIncome?.cancellationOfDebt
-  l8d = (): number | undefined => this.f1040.info.otherIncome?.prizesAndAwards
+  l8d = (): number | undefined =>
+    this.f1040.f2555 !== undefined ? -this.f1040.f2555.l45() : undefined
   l8e = (): number | undefined =>
     this.f1040.info.otherIncome?.wagePaidWhileIncarcerated
   l8f = (): number | undefined =>
@@ -65,7 +68,7 @@ export default class Schedule1 extends F1040Attachment {
   l8g = (): number | undefined =>
     this.f1040.info.otherIncome?.alaskaPermanentFund
   l8h = (): number | undefined => undefined
-  l8i = (): number | undefined => undefined
+  l8i = (): number | undefined => this.f1040.info.otherIncome?.prizesAndAwards
   l8j = (): number | undefined => undefined
   l8k = (): number | undefined => undefined
   l8l = (): number | undefined => undefined
@@ -90,7 +93,18 @@ export default class Schedule1 extends F1040Attachment {
       this.otherIncomeStrings.add('HSA')
     }
 
-    return sumFields([this.f1040.f8889.l20(), this.f1040.f8889Spouse?.l20()])
+    const otherIncome = this.f1040.info.otherIncome?.otherIncome
+    if (otherIncome !== undefined && otherIncome > 0) {
+      this.otherIncomeStrings.add(
+        this.f1040.info.otherIncome?.otherIncomeDescription ?? 'Other income'
+      )
+    }
+
+    return sumFields([
+      this.f1040.f8889.l20(),
+      this.f1040.f8889Spouse?.l20(),
+      otherIncome
+    ])
   }
 
   l9 = (): number =>
@@ -187,7 +201,7 @@ export default class Schedule1 extends F1040Attachment {
   l24g = (): number | undefined => undefined
   l24h = (): number | undefined => undefined
   l24i = (): number | undefined => undefined
-  l24j = (): number | undefined => undefined
+  l24j = (): number | undefined => this.f1040.f2555?.l50()
   l24k = (): number | undefined => undefined
   l24zDesc = (): string | undefined => undefined
   l24z = (): number | undefined => undefined

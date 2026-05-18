@@ -141,6 +141,21 @@ export interface F1099BData {
   shortTermCostBasis: number
   longTermProceeds: number
   longTermCostBasis: number
+  transactions?: F1099BTransaction[]
+}
+
+export type F1099BHoldingPeriod = 'short' | 'long'
+
+export interface F1099BTransaction {
+  description: string
+  dateAcquired: string
+  dateSold: string
+  proceeds: number
+  costBasis: number
+  holdingPeriod: F1099BHoldingPeriod
+  basisReportedToIrs: boolean
+  adjustmentCode?: string
+  adjustmentAmount?: number
 }
 
 export interface F1099DAData {
@@ -495,6 +510,109 @@ export interface Property {
   otherExpenseType?: string
 }
 
+export interface RentalDepreciationAsset {
+  description: string
+  datePlacedInService: string
+  costOrBasis: number
+  businessUsePercent?: number
+  recoveryPeriod?: string
+  convention?: string
+  method?: string
+  form4562Line?: 'otherDepreciation' | 'priorYearMacrs' | 'currentYear'
+  depreciationDeduction: number
+}
+
+export interface ForeignEarnedIncome {
+  employerName: string
+  employerAddress?: Address
+  foreignAddress?: Address
+  occupation?: string
+  foreignCountry: string
+  taxHome?: string
+  bonaFideResidenceStart?: string
+  bonaFideResidenceEnd?: string
+  physicalPresenceStart?: string
+  physicalPresenceEnd?: string
+  qualifyingDays?: number
+  wages: number
+  exclusion: number
+  housingExclusion?: number
+  housingDeduction?: number
+}
+
+export type ForeignTaxCreditCategory = 'passive' | 'general'
+
+export interface ForeignTaxCreditCountryBreakdown {
+  country: string
+  grossIncome: number
+  deductions?: number
+  foreignTaxesPaidOrAccrued?: number
+  foreignTaxesPaidOrAccruedForeignCurrency?: number
+  foreignTaxesPaidOrAccruedDate?: string
+  foreignTaxesPaidOrAccruedKind?: 'dividends' | 'rents' | 'interest' | 'other'
+}
+
+export type ForeignTaxCreditCarryoverYear =
+  | '10th'
+  | '9th'
+  | '8th'
+  | '7th'
+  | '6th'
+  | '5th'
+  | '4th'
+  | '3rd'
+  | '2nd'
+  | '1st'
+
+export interface ForeignTaxCreditCarryoverBucket {
+  precedingTaxYear: ForeignTaxCreditCarryoverYear
+  amount: number
+}
+
+export interface ForeignTaxCreditEntry {
+  category: ForeignTaxCreditCategory
+  country: string
+  grossIncome: number
+  countryBreakdown?: ForeignTaxCreditCountryBreakdown[]
+  qualifiedDividendAndCapitalGainAdjustmentIncome?: number
+  deductions?: number
+  foreignTaxesPaidOrAccrued: number
+  foreignTaxesPaidOrAccruedForeignCurrency?: number
+  foreignTaxesPaidOrAccruedDate?: string
+  foreignTaxesPaidOrAccruedKind?: 'dividends' | 'rents' | 'interest' | 'other'
+  creditOverride?: number
+  carryoverFromPriorYear?: number
+  carryoverFromPriorYearByColumn?: ForeignTaxCreditCarryoverBucket[]
+  carryoverToNextYear?: number
+  amtCarryoverFromPriorYear?: number
+  amtCarryoverFromPriorYearByColumn?: ForeignTaxCreditCarryoverBucket[]
+  amtCarryoverToNextYear?: number
+}
+
+export type ForeignFinancialAssetType =
+  | 'deposit'
+  | 'custodial'
+  | 'stock'
+  | 'pension'
+  | 'other'
+
+export interface ForeignFinancialAsset {
+  description: string
+  assetType: ForeignFinancialAssetType
+  institution?: string
+  accountNumber?: string
+  country: string
+  maximumValue: number
+  yearEndValue: number
+  currency?: string
+  exchangeRate?: number
+  exchangeRateSource?: string
+  noTaxItemReported?: boolean
+  jointlyOwnedWithSpouse?: boolean
+  mailingAddress?: string
+  mailingCityProvinceCountryPostalCode?: string
+}
+
 export interface F1098e {
   lender: string
   interest: number
@@ -840,6 +958,13 @@ export interface OtherIncome {
    */
   juryDutyFees?: number
   /**
+   * Catch-all taxable other income for Schedule 1 line 8z.
+   * Use for items such as 1099-MISC box 8 substitute payments when no more
+   * specific data field exists.
+   */
+  otherIncomeDescription?: string
+  otherIncome?: number
+  /**
    * Other additional taxes (Schedule 2 line 17a).
    * For recapture of credit, mortgage subsidy, etc., not covered by named lines.
    */
@@ -1147,6 +1272,10 @@ export interface Information<D = Date> {
     /** Prior-year long-term capital loss carryover (Schedule D line 11). */
     longTerm?: number
   }
+  foreignEarnedIncome?: ForeignEarnedIncome
+  foreignTaxCredits?: ForeignTaxCreditEntry[]
+  foreignFinancialAssets?: ForeignFinancialAsset[]
+  rentalDepreciationAssets?: RentalDepreciationAsset[]
 }
 
 export type InformationDateString = Information<string>

@@ -49,6 +49,7 @@ export default class Schedule3 extends F1040Attachment {
 
   isNeeded = (): boolean =>
     this.claimableExcessSSTaxWithholding() > 0 ||
+    this.f1040.f1116.isNeeded() ||
     (this.f1040.info.otherIncome?.foreignTaxCredit ?? 0) > 0 ||
     (this.f1040.info.otherIncome?.extensionPayment ?? 0) > 0 ||
     (this.f1040.scheduleR?.isNeeded() ?? false)
@@ -56,7 +57,15 @@ export default class Schedule3 extends F1040Attachment {
   deductions = (): number => 0
   // Part I: Nonrefundable credits
   // Foreign tax credit: direct entry when total ≤ $300 single / $600 MFJ (no Form 1116 required).
-  l1 = (): number | undefined => this.f1040.info.otherIncome?.foreignTaxCredit
+  l1 = (): number | undefined => {
+    const form1116Credit = [
+      this.f1040.f1116,
+      ...this.f1040.f1116.copies()
+    ].reduce((sum, form) => sum + (form.isNeeded() ? form.credit() : 0), 0)
+    return form1116Credit > 0
+      ? form1116Credit
+      : this.f1040.info.otherIncome?.foreignTaxCredit
+  }
   l2 = (): number | undefined => this.f1040.f2441.credit()
   l3 = (): number | undefined => this.f1040.f8863?.l19()
   l4 = (): number | undefined => this.f1040.f8880?.credit()

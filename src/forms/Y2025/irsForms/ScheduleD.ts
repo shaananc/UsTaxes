@@ -33,9 +33,13 @@ export default class ScheduleD extends F1040Attachment {
 
   get aggregated(): F1099BData {
     if (this._aggregated === undefined) {
-      // 1099-B and 1099-DA both aggregate directly to Schedule D line 1a/8a
-      // per form instructions (both may bypass F8949 when basis is reported)
-      const bs: F1099BData[] = this.f1040.f1099Bs().map((f) => f.form)
+      // 1099-B forms without detailed transaction rows aggregate directly to
+      // Schedule D line 1a/8a. If detailed covered lots are present, they flow
+      // through Form 8949 Box A/D and into line 1b/8b instead.
+      const bs: F1099BData[] = this.f1040
+        .f1099Bs()
+        .map((f) => f.form)
+        .filter((form) => (form.transactions ?? []).length === 0)
       const das: F1099DAData[] = this.f1040.f1099DAs().map((f) => f.form)
       const all = [...bs, ...das]
 
@@ -348,7 +352,7 @@ export default class ScheduleD extends F1040Attachment {
       this.f1040.info.taxPayer.primaryPerson.ssid
     ),
     checkbox('topmostSubform[0].Page1[0].c1_1[0]', false),
-    checkbox('topmostSubform[0].Page1[0].c1_1[1]', false),
+    checkbox('topmostSubform[0].Page1[0].c1_1[1]', true),
     text(
       'topmostSubform[0].Page1[0].Table_PartI[0].Row1a[0].f1_3[0]',
       this.l1ad()
